@@ -1,47 +1,195 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  Image,
+  ActivityIndicator,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons'; 
+
+import ComunidadService from '../servicios/servicioComunidad'; 
+import { useAuth } from '../contextos/AuthContext';
 import tema from '../tema';
 
 export default function PantallaComunidades({ navigation }) {
+  const { user } = useAuth();
+  const [comunidades, setComunidades] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [joining, setJoining] = useState({});
+
+  const extraerUrl = (valor) => {
+    if (!valor) return null;
+    return typeof valor === "object" && valor.Valor ? valor.Valor : valor;
+  };
+
+  const cargar = async () => {
+    setCargando(true);
+    try {
+      const data = await ComunidadService.obtenerTodasLasComunidades();
+      
+      const comunidadesFormateadas = (data || []).map(com => ({
+          ...com,
+          imagen: extraerUrl(com.imagen),
+          miembros: com.miembros || {}, 
+      }));
+
+      setComunidades(comunidadesFormateadas);
+    } catch (error) {
+      console.error("Error cargando comunidades:", error);
+    }
+    setCargando(false);
+  };
+
+  useEffect(() => { cargar(); }, []);
+
+  const gestionarMembresia = async (comunidadId) => {
+    if (!user || !user.uid) return;
+
+    setJoining(prev => ({ ...prev, [comunidadId]: true }));
+    try {
+      const esMiembroAhora = await ComunidadService.gestionarMembresia(comunidadId, user.uid);
+
+      setComunidades(prevComunidades => 
+        prevComunidades.map(com => {
+          if (com.id === comunidadId) {
+            const newMiembros = { ...com.miembros };
+            if (esMiembroAhora) {
+              newMiembros[user.uid] = true;
+            } else {
+              delete newMiembros[user.uid];
+            }
+            return { 
+              ...com, 
+              miembros: newMiembros,
+            };
+          }
+          return com;
+        })
+      );
+    } catch (error) {
+      console.error("Error al gestionar membresía:", error);
+    } finally {
+      setJoining(prev => ({ ...prev, [comunidadId]: false }));
+    }
+  };
+
   return (
-    <View style={[styles.container, { backgroundColor: tema.colors.background }]}> 
-      <Text style={styles.titulo}>Foro Gamer</Text>
-      <ScrollView style={{ width: '100%' }} contentContainerStyle={{ padding: 16 }}>
-        <View style={styles.card}>
-          <Image source={{ uri: 'https://upload.wikimedia.org/wikipedia/en/8/8e/Overwatch_2_cover_art.jpg' }} style={styles.featureImage} />
-          <Text style={styles.cardTitle}>Publicaciones destacadas</Text>
-          <Text style={styles.cardText}>Aquí hay una publicación de ejemplo con imagen y reacciones visibles.</Text>
-        </View>
+    <ScrollView style={[styles.container, { backgroundColor: tema.colors.background }]}>
 
-        <View style={styles.cardSmallRow}>
-          <TouchableOpacity style={styles.smallCard} onPress={() => navigation.navigate('Comunidad', { id: 'c1', nombre: 'Overwatch' })}>
-            <Image source={{ uri: 'https://upload.wikimedia.org/wikipedia/en/8/8e/Overwatch_2_cover_art.jpg' }} style={styles.smallThumb} />
-            <Text style={styles.smallCardText}>Overwatch</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.smallCard} onPress={() => navigation.navigate('Comunidad', { id: 'c2', nombre: 'Mario' })}>
-            <Image source={{ uri: 'https://upload.wikimedia.org/wikipedia/en/0/0b/Super_Mario_Bros._Wonder_cover.jpg' }} style={styles.smallThumb} />
-            <Text style={styles.smallCardText}>Mario</Text>
-          </TouchableOpacity>
-        </View>
+      <Text style={styles.title}>Comunidades disponibles</Text>
 
-        <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate('CrearPublicacion')}>
-          <Text style={{ color: '#fff', fontWeight: '700' }}>+</Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </View>
+      {cargando && <ActivityIndicator size="large" color={tema.colors.primary} style={styles.loading} />}
+
+      {!cargando && comunidades.length === 0 && (
+        <Text style={styles.empty}>No hay comunidades registradas.</Text>
+      )}
+
+      {comunidades.map((com) => {
+        const esMiembro = com.miembros && com.miembros[user?.uid] === true;
+        const isJoining = joining[com.id];
+        const numMiembros = Object.keys(com.miembros || {}).length;
+
+        return (
+          <TouchableOpacity
+            key={com.id}
+            style={styles.card}
+            onPress={() => navigation.navigate("Comunidad", { comunidadId: com.id })}
+            activeOpacity={0.8}
+          >
+            <Image
+              source={{ uri: com.imagen || "https://placehold.co/60x60/333333/FFFFFF?text=COM" }}
+              style={styles.image}
+            />
+
+            <View style={styles.infoContainer}>
+              <Text style={styles.name}>{com.nombre}</Text>
+              <Text style={styles.meta}>{numMiembros} miembros</Text>
+            </View>
+
+            {user && (
+              <TouchableOpacity
+                style={[
+                  styles.actionButton,
+                  esMiembro ? styles.joinedButton : styles.joinButton
+                ]}
+                onPress={(e) => {
+                  e.stopPropagation(); 
+                  gestionarMembresia(com.id);
+                }}
+                disabled={isJoining}
+              >
+                {isJoining ? (
+                  <ActivityIndicator size="small" color="#FFF" />
+                ) : esMiembro ? (
+                  <Ionicons name="checkmark-circle" size={20} color="#FFF" style={{ marginRight: 4 }} />
+                ) : (
+                  <Ionicons name="add" size={20} color="#FFF" style={{ marginRight: 4 }} />
+                )}
+                <Text style={styles.actionText}>
+                  {isJoining ? '' : esMiembro ? 'Miembr' : 'Unirse'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
+        );
+      })}
+
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  titulo: { color: tema.colors.accent, fontSize: 22, fontWeight: '800', margin: 16 },
-  card: { backgroundColor: tema.colors.surface, padding: 14, borderRadius: 12, marginBottom: 12, marginHorizontal: 0 },
-  cardTitle: { color: tema.colors.text, fontWeight: '700', marginBottom: 6 },
-  cardText: { color: '#cbd6e4' },
-  featureImage: { width: '100%', height: 140, borderRadius: 10, marginBottom: 10 },
-  cardSmallRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  smallCard: { flex: 1, backgroundColor: '#121317', marginHorizontal: 6, padding: 12, borderRadius: 10, alignItems: 'center' },
-  smallThumb: { width: 64, height: 64, borderRadius: 8, marginBottom: 8 },
-  smallCardText: { color: '#9fb7cf' },
-  fab: { position: 'absolute', right: 20, bottom: 20, backgroundColor: tema.colors.primary, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', elevation: 6 },
+  container: { flex: 1, padding: 16 },
+
+  title: { color: "#fff", fontSize: 22, fontWeight: "800", marginBottom: 20, marginTop: 10 },
+
+  loading: { color: "#888", textAlign: "center", marginTop: 20 },
+
+  empty: { color: "#777", textAlign: "center", marginTop: 20, fontSize: 16 },
+
+  card: {
+    backgroundColor: tema.colors.cardDark,
+    padding: 12,
+    flexDirection: "row",
+    borderRadius: 12,
+    marginBottom: 14,
+    alignItems: "center",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3.84,
+  },
+
+  image: { width: 60, height: 60, borderRadius: 10, marginRight: 15 },
+  
+  infoContainer: { flex: 1 },
+
+  name: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  meta: { color: tema.colors.textSecondary, marginTop: 4, fontSize: 13 },
+  
+  actionButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 15,
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 100,
+  },
+  joinButton: {
+    backgroundColor: tema.colors.primary,
+  },
+  joinedButton: {
+    backgroundColor: tema.colors.cardLight, 
+    borderWidth: 1,
+    borderColor: tema.colors.textSecondary,
+  },
+  actionText: {
+    color: "#FFF",
+    fontWeight: '700',
+  },
 });

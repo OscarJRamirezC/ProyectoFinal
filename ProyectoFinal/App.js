@@ -1,6 +1,6 @@
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, Text, Image, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, ActivityIndicator, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -9,7 +9,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import miTema from './tema';
 import { AuthProvider, useAuth } from './contextos/AuthContext';
 
-// Pantallas (archivos en /screens)
+// Pantallas
 import PantallaInicio from './pantallas/PantallaInicio';
 import PantallaComunidades from './pantallas/PantallaComunidades';
 import PantallaBuscar from './pantallas/PantallaBuscar';
@@ -18,11 +18,8 @@ import PantallaConfiguraciones from './pantallas/PantallaConfiguraciones';
 import PantallaCrearPublicacion from './pantallas/PantallaCrearPublicacion';
 import PantallaLogin from './pantallas/PantallaLogin';
 import PantallaRegistro from './pantallas/PantallaRegistro';
-import PantallaDescubrir from './pantallas/PantallaDescubrir';
 import PantallaComunidad from './pantallas/PantallaComunidad';
-import PantallaPublicacionDetalle from './pantallas/PantallaPublicacionDetalle';
-import PantallaCrearComunidad from './pantallas/PantallaCrearComunidad';
-import PantallaEditarPerfil from './pantallas/PantallaEditarPerfil';
+import PantallaNotificaciones from './pantallas/PantallaNotificaciones';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -32,43 +29,75 @@ function Tabs() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarStyle: {
-          backgroundColor: miTema.colors.tabBarBackground,
-          borderTopWidth: 0,
-          height: 60,
-          paddingBottom: 8,
-          paddingTop: 8,
-          elevation: 0,
-          borderTopColor: 'transparent',
-        },
+
+        // Estilo de la barra de pestañas (Tab Bar)
+        tabBarStyle: Platform.OS === "web"
+          ? {
+            backgroundColor: miTema.colors.tabBarBackground,
+            borderTopWidth: 1,
+            borderTopColor: miTema.colors.border,
+            height: 70,
+            paddingBottom: 8,
+            paddingTop: 8,
+            // Estilos fijos para la web
+            position: "fixed",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            zIndex: 10,
+            elevation: 5,
+          }
+          : {
+            backgroundColor: miTema.colors.tabBarBackground,
+            borderTopWidth: 0,
+            height: 70,
+            paddingBottom: 8,
+            paddingTop: 8,
+            elevation: 5,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: -2 },
+            shadowOpacity: 0.2,
+            shadowRadius: 3,
+          },
+
         tabBarActiveTintColor: miTema.colors.accent,
         tabBarInactiveTintColor: miTema.colors.textSecondary,
-        tabBarIcon: ({ focused, color, size }) => {
+        tabBarLabelStyle: { fontSize: 11 },
+
+        tabBarIcon: ({ color, focused, size }) => {
           let iconName;
-          
-          if (route.name === 'Comunidades') {
-            return <MaterialCommunityIcons name="account-group-outline" size={24} color={color} />;
-          } else if (route.name === 'Buscar') {
-            return <Ionicons name="search" size={24} color={color} />;
-          } else if (route.name === 'Inicio') {
-            return <Ionicons name="home-outline" size={24} color={color} />;
-          } else if (route.name === 'Perfil') {
-            return <Ionicons name="person-outline" size={24} color={color} />;
-          } else if (route.name === 'Ajustes') {
-            return <Ionicons name="settings-outline" size={24} color={color} />;
+          let IconComponent = Ionicons;
+
+          switch (route.name) {
+            case 'Inicio':
+              iconName = focused ? 'home' : 'home-outline';
+              break;
+            case 'Comunidades':
+              iconName = focused ? 'account-group' : 'account-group-outline';
+              IconComponent = MaterialCommunityIcons;
+              break;
+            case 'Buscar':
+              iconName = focused ? 'search' : 'search-outline';
+              break;
+            case 'Perfil':
+              iconName = focused ? 'person' : 'person-outline';
+              break;
+            case 'Ajustes':
+              iconName = focused ? 'settings' : 'settings-outline';
+              break;
+            default:
+              return null;
           }
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '500',
+
+          return <IconComponent name={iconName} size={size} color={color} />;
         }
       })}
     >
+      <Tab.Screen name="Inicio" component={PantallaInicio} />
       <Tab.Screen name="Comunidades" component={PantallaComunidades} />
       <Tab.Screen name="Buscar" component={PantallaBuscar} />
-      <Tab.Screen name="Inicio" component={PantallaInicio} />
       <Tab.Screen name="Perfil" component={PantallaPerfil} />
-  <Tab.Screen name="Ajustes" component={PantallaConfiguraciones} />
+      <Tab.Screen name="Ajustes" component={PantallaConfiguraciones} />
     </Tab.Navigator>
   );
 }
@@ -78,7 +107,7 @@ function Navigation() {
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.centered]}>
+      <View style={[styles.center, { flex: 1, backgroundColor: miTema.colors.background }]}>
         <ActivityIndicator size="large" color={miTema.colors.accent} />
       </View>
     );
@@ -88,32 +117,24 @@ function Navigation() {
     <NavigationContainer>
       <Stack.Navigator>
         {!user ? (
-          // Rutas de autenticación
           <>
             <Stack.Screen name="Login" component={PantallaLogin} options={{ headerShown: false }} />
             <Stack.Screen name="Registro" component={PantallaRegistro} options={{ headerShown: false }} />
           </>
         ) : (
-          // Rutas de la aplicación
           <>
-            <Stack.Screen
-              name="MainTabs"
-              component={Tabs}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen name="Descubrir" component={PantallaDescubrir} options={{ title: 'Descubrir comunidades' }} />
+            {/* Tabs principales */}
+            <Stack.Screen name="MainTabs" component={Tabs} options={{ headerShown: false }} />
+
+            {/* Corregido el nombre de la ruta para 'DetallePublicacion' */}
+
             <Stack.Screen name="Comunidad" component={PantallaComunidad} options={{ title: 'Comunidad' }} />
-            <Stack.Screen name="PublicacionDetalle" component={PantallaPublicacionDetalle} options={{ title: 'Publicación' }} />
-            <Stack.Screen name="CrearComunidad" component={PantallaCrearComunidad} options={{ title: 'Crear comunidad' }} />
-            <Stack.Screen name="EditarPerfil" component={PantallaEditarPerfil} options={{ title: 'Editar perfil' }} />
-            <Stack.Screen
-              name="CrearPublicacion"
-              component={PantallaCrearPublicacion}
-              options={{ title: 'Crear publicación' }}
-            />
+            <Stack.Screen name="CrearPublicacion" component={PantallaCrearPublicacion} options={{ title: 'Nueva Publicación' }} />
+            <Stack.Screen name="Notificaciones" component={PantallaNotificaciones} options={{ title: 'Notificaciones' }} />
           </>
         )}
       </Stack.Navigator>
+
       <StatusBar style="light" />
     </NavigationContainer>
   );
@@ -127,4 +148,6 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({});
+const styles = StyleSheet.create({
+  center: { justifyContent: 'center', alignItems: 'center' },
+});

@@ -1,68 +1,51 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import { auth, firestore } from '../config/firebaseClient';
+import React, { createContext, useState, useContext, useEffect } from "react";
+import { auth, firestore } from "../config/firebaseClient";
 
-const AuthContext = createContext({});
+const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
+export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Suscribirse a los cambios de estado de autenticación
-    let unsubscribe = () => {};
-    try {
-      const authModule = auth();
-      if (authModule && typeof authModule.onAuthStateChanged === 'function') {
-        unsubscribe = authModule.onAuthStateChanged(async (user) => {
-          if (user) {
-            try {
-              const userDoc = await firestore()
-                .collection('usuarios')
-                .doc(user.uid)
-                .get();
+    const unsubscribe = auth().onAuthStateChanged(async (usuarioFirebase) => {
+      if (usuarioFirebase) {
+        const userDoc = await firestore()
+          .collection("usuarios")
+          .doc(usuarioFirebase.uid)
+          .get();
 
-              setUser({
-                ...user,
-                ...userDoc.data()
-              });
-            } catch (e) {
-              console.error('Error fetching user doc:', e);
-              setUser(user);
-            }
-          } else {
-            setUser(null);
-          }
-          setLoading(false);
+        setUser({
+          uid: usuarioFirebase.uid,
+          email: usuarioFirebase.email,
+          ...userDoc.data(),
         });
       } else {
-        // auth isn't available in this environment
-        setLoading(false);
+        setUser(null);
       }
-    } catch (err) {
-      console.error('[AuthContext] auth() failed:', err);
-      setLoading(false);
-    }
+
+      setLoading(false); 
+    });
 
     return unsubscribe;
   }, []);
 
+  const login = async (email, password) => {
+    await auth().signInWithEmailAndPassword(email, password);
+  };
+
+  const logout = async () => {
+    console.log("🔴 Cerrando sesión...");
+    await auth().signOut();
+  };
+
   return (
-    <AuthContext.Provider value={{
-      user,
-      loading,
-      setUser
-    }}>
+    <AuthContext.Provider value={{ user, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
-};
+}
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth debe ser usado dentro de un AuthProvider');
-  }
-  return context;
-};
-
-export default AuthContext;
+export function useAuth() {
+  return useContext(AuthContext);
+}

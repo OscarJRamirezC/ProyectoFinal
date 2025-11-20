@@ -1,108 +1,117 @@
+import { database} from "../config/firebaseClient";
+
 class PerfilService {
+  static async obtenerPerfil(userId) {
+    try {
+      const snap = await database().ref(`usuarios/${userId}`).once("value");
+      return snap.exists() ? snap.val() : {};
+    } catch (error) {
+      console.error("Error obteniendo perfil:", error);
+      return {};
+    }
+  }
   static async actualizarPerfil(userId, datos) {
     try {
-      const userRef = firestore().collection('usuarios').doc(userId);
-      
-      await userRef.update({
+      await database().ref(`usuarios/${userId}`).update({
         ...datos,
-        ultimaActualizacion: firestore.FieldValue.serverTimestamp()
+        actualizado: Date.now(),
       });
-
       return true;
     } catch (error) {
-      console.error('Error actualizando perfil:', error);
+      console.error("Error actualizando el perfil:", error);
+      return false;
+    }
+  }
+  static async actualizarFotoPerfil(userId, urlImagen) {
+    try {
+      await database().ref(`usuarios/${userId}`).update({
+        foto: urlImagen,
+        actualizado: Date.now(),
+      });
+
+      return urlImagen;
+    } catch (error) {
+      console.error("Error guardando foto:", error);
       throw error;
+    }
+  }
+  static async obtenerPublicacionesUsuario(userId) {
+    try {
+      const snap = await database()
+        .ref("publicaciones")
+        .orderByChild("usuarioId")
+        .equalTo(userId)
+        .once("value");
+
+      const lista = [];
+      snap.forEach((child) => lista.push(child.val()));
+
+      return lista.sort((a, b) => (b.fechaCreacion || 0) - (a.fechaCreacion || 0));
+    } catch (error) {
+      console.error("Error obteniendo publicaciones usuario:", error);
+      return [];
     }
   }
 
   static async agregarJuegoFavorito(userId, juego) {
     try {
-      const userRef = firestore().collection('usuarios').doc(userId);
-      
-      await userRef.update({
-        juegosFavoritos: firestore.FieldValue.arrayUnion({
-          id: juego.id,
+      await database()
+        .ref(`usuarios/${userId}/juegosFavoritos/${juego.id}`)
+        .set({
           nombre: juego.nombre,
-          portada: juego.portada,
-          fechaAgregado: firestore.FieldValue.serverTimestamp()
-        })
-      });
+          portada: juego.portada || null,
+          fechaAgregado: Date.now(),
+        });
 
       return true;
     } catch (error) {
-      console.error('Error agregando juego favorito:', error);
+      console.error("Error agregando juego favorito:", error);
+      throw error;
+    }
+  }
+
+  static async eliminarJuegoFavorito(userId, juegoId) {
+    try {
+      await database()
+        .ref(`usuarios/${userId}/juegosFavoritos/${juegoId}`)
+        .remove();
+
+      return true;
+    } catch (error) {
+      console.error("Error eliminando juego favorito:", error);
       throw error;
     }
   }
 
   static async unirseAComunidad(userId, comunidadId) {
     try {
-      const batch = firestore().batch();
-      
-      // Actualizar lista de comunidades del usuario
-      const userRef = firestore().collection('usuarios').doc(userId);
-      batch.update(userRef, {
-        comunidades: firestore.FieldValue.arrayUnion(comunidadId)
-      });
+      await database().ref(`usuarios/${userId}/comunidades/${comunidadId}`).set(true);
 
-      // Actualizar contador de miembros de la comunidad
-      const comunidadRef = firestore().collection('comunidades').doc(comunidadId);
-      batch.update(comunidadRef, {
-        numeroMiembros: firestore.FieldValue.increment(1)
-      });
+      const comunidadRef = database().ref(`comunidades/${comunidadId}`);
+      await comunidadRef.child("miembros").child(userId).set(true);
 
-      await batch.commit();
+      // Utiliza transaction para garantizar la atomicidad en el contador
+      await comunidadRef.child("numeroMiembros").transaction(num => (num || 0) + 1);
+
       return true;
     } catch (error) {
-      console.error('Error uniéndose a comunidad:', error);
+      console.error("Error uniéndose a comunidad:", error);
       throw error;
     }
   }
 
-  static async obtenerPerfilCompleto(userId) {
+  static async salirDeComunidad(userId, comunidadId) {
     try {
-      const userDoc = await firestore()
-        .collection('usuarios')
-        .doc(userId)
-        .get();
+      await database().ref(`usuarios/${userId}/comunidades/${comunidadId}`).remove();
 
-      if (!userDoc.exists) {
-        throw new Error('Usuario no encontrado');
-      }
+      const comunidadRef = database().ref(`comunidades/${comunidadId}`);
+      await comunidadRef.child("miembros").child(userId).remove();
 
-      const userData = userDoc.data();
+      await comunidadRef.child("numeroMiembros").transaction(num => (num || 0) - 1);
 
-      // Obtener las últimas publicaciones del usuario
-      const publicaciones = await firestore()
-        .collection('publicaciones')
-        .where('usuarioId', '==', userId)
-        .orderBy('fechaCreacion', 'desc')
-        .limit(5)
-        .get();
-
-      // Obtener nombres de las comunidades a las que pertenece
-      const comunidadesRefs = userData.comunidades || [];
-      const comunidadesPromises = comunidadesRefs.map(id => 
-        firestore().collection('comunidades').doc(id).get()
-      );
-      const comunidadesSnaps = await Promise.all(comunidadesPromises);
-      const comunidades = comunidadesSnaps
-        .filter(snap => snap.exists)
-        .map(snap => ({
-          id: snap.id,
-          ...snap.data()
-        }));
-
-      return {
-        ...userData,
-        publicaciones: publicaciones.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        })),
-        comunidades
-      };
+      return true;
     } catch (error) {
-      console.error('Error obteniendo perfil:', error);
+      console.error("Error saliendo de comunidad:", error);
       throw error;
     }
   }

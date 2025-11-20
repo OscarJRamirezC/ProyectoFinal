@@ -1,104 +1,215 @@
+// pantallas/PantallaPublicacionDetalle.js
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image, FlatList, TextInput, Button, ActivityIndicator, Alert } from 'react-native';
+import {
+  View,
+  Text,
+  ActivityIndicator,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  TextInput,
+  Image
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
 import tema from '../tema';
+import { useAuth } from '../contextos/AuthContext';
 import PublicacionesService from '../servicios/servicioPublicaciones';
-import { auth } from '../config/firebaseClient';
 
 export default function PantallaPublicacionDetalle({ route }) {
-  const { id } = route.params || {};
+  const { id } = route.params;
+  const { user } = useAuth();
+
   const [publicacion, setPublicacion] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [comentario, setComentario] = useState('');
+  const [comentario, setComentario] = useState("");
+  const [comentarios, setComentarios] = useState([]);
 
   useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const pub = await PublicacionesService.obtenerPublicacion(id);
-        if (mounted) setPublicacion(pub);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        if (mounted) setLoading(false);
+    const ref = PublicacionesService.listenPublicacion(id, (pub) => {
+      setPublicacion(pub || null);
+      if (pub?.comentarios) {
+        const arr = Object.values(pub.comentarios).sort(
+          (a, b) => a.fechaCreacion - b.fechaCreacion
+        );
+        setComentarios(arr);
+      } else {
+        setComentarios([]);
       }
-    })();
-    return () => { mounted = false; };
+      setLoading(false);
+    });
+
+    return () => ref.off();
   }, [id]);
 
-  const handleLike = async () => {
+  const darLike = async () => {
     try {
       await PublicacionesService.darLike(id);
-      const updated = await PublicacionesService.obtenerPublicacion(id);
-      setPublicacion(updated);
-    } catch (e) {
-      console.error(e);
-      Alert.alert('Error', 'No se pudo registrar el like');
+    } catch (err) {
+      console.error("Error dando like:", err);
     }
   };
 
   const enviarComentario = async () => {
-    const user = auth().currentUser;
-    if (!user) return Alert.alert('Debes iniciar sesión para comentar');
-    if (!comentario.trim()) return;
+    if (comentario.trim().length === 0) return;
 
     try {
-      await PublicacionesService.agregarComentario(id, { contenido: comentario });
-      const updated = await PublicacionesService.obtenerPublicacion(id);
-      setPublicacion(updated);
-      setComentario('');
-    } catch (e) {
-      console.error(e);
-      Alert.alert('Error', 'No se pudo agregar el comentario');
+      await PublicacionesService.agregarComentario(id, {
+        contenido: comentario,
+        nombreUsuario: user.displayName || "Anónimo"
+      });
+      setComentario("");
+    } catch (err) {
+      console.error("Error enviando comentario:", err);
     }
   };
 
-  if (loading) return <ActivityIndicator />;
-  if (!publicacion) return <Text style={{ padding: 12 }}>Publicación no encontrada</Text>;
-
-  const media = publicacion.media || [];
+  if (loading || !publicacion) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={tema.colors.accent} />
+      </View>
+    );
+  }
 
   return (
-    <View style={[styles.container, { backgroundColor: tema.colors.background }]}> 
-      <Text style={styles.titulo}>{publicacion.titulo}</Text>
-      {media.length > 0 && (
-        <FlatList
-          data={media}
-          horizontal
-          keyExtractor={(item, idx) => idx.toString()}
-          renderItem={({ item }) => <Image source={{ uri: item }} style={styles.imagen} />}
+    <ScrollView style={[styles.container, { backgroundColor: tema.colors.background }]}>
+      
+      {/* TITULO */}
+      <Text style={styles.title}>{publicacion.titulo}</Text>
+      <Text style={styles.autor}>por {publicacion.nombreUsuario}</Text>
+
+      {/* MEDIA */}
+      {publicacion.media && publicacion.media[0] && (
+        <Image
+          source={{ uri: publicacion.media[0].url }}
+          style={styles.image}
         />
       )}
-      <Text style={styles.contenido}>{publicacion.contenido}</Text>
 
-      <View style={{ marginTop: 12 }}>
-        <Button title={`Like (${publicacion.likes || 0})`} onPress={handleLike} />
+      {/* CONTENIDO */}
+      <Text style={styles.content}>{publicacion.contenido}</Text>
+
+      {/* ACCIONES */}
+      <View style={styles.actions}>
+        <TouchableOpacity style={styles.action} onPress={darLike}>
+          <Ionicons name="heart-outline" size={22} color="#fff" />
+          <Text style={styles.actionText}>
+            {publicacion.likes || 0}
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.action}>
+          <Ionicons name="chatbubble-outline" size={22} color="#fff" />
+          <Text style={styles.actionText}>
+            {comentarios.length}
+          </Text>
+        </View>
       </View>
 
-      <View style={{ marginTop: 12 }}>
-        <Text style={{ color: tema.colors.textSecondary, marginBottom: 6 }}>Comentarios</Text>
-        {publicacion.comentarios && publicacion.comentarios.length > 0 ? (
-          publicacion.comentarios.map(c => (
-            <View key={c.id || c.usuarioId + c.fechaCreacion} style={{ marginBottom: 8 }}>
-              <Text style={{ color: tema.colors.text, fontWeight: '600' }}>{c.nombreUsuario}</Text>
-              <Text style={{ color: tema.colors.textSecondary }}>{c.contenido}</Text>
-            </View>
-          ))
-        ) : (
-          <Text style={{ color: tema.colors.textSecondary }}>Sé el primero en comentar</Text>
-        )}
+      {/* COMENTARIOS */}
+      <Text style={styles.section}>Comentarios</Text>
+
+      {comentarios.length === 0 ? (
+        <Text style={styles.noComments}>No hay comentarios aún.</Text>
+      ) : (
+        comentarios.map((c) => (
+          <View key={c.id} style={styles.commentItem}>
+            <Text style={styles.commentUser}>{c.nombreUsuario}</Text>
+            <Text style={styles.commentText}>{c.contenido}</Text>
+          </View>
+        ))
+      )}
+
+      {/* INPUT PARA COMENTAR */}
+      <View style={styles.commentBox}>
+        <TextInput
+          style={styles.input}
+          placeholder="Escribe un comentario..."
+          placeholderTextColor="#999"
+          value={comentario}
+          onChangeText={setComentario}
+        />
+        <TouchableOpacity style={styles.sendBtn} onPress={enviarComentario}>
+          <Ionicons name="send" size={20} color="#fff" />
+        </TouchableOpacity>
       </View>
 
-      <View style={{ marginTop: 12 }}>
-        <TextInput placeholder="Escribe un comentario..." value={comentario} onChangeText={setComentario} style={{ backgroundColor: '#222', color: '#fff', padding: 8, borderRadius: 6 }} />
-        <Button title="Enviar" onPress={enviarComentario} />
-      </View>
-    </View>
+      <View style={{ height: 40 }} />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
-  titulo: { color: tema.colors.text, fontSize: 20, fontWeight: '700', marginBottom: 12 },
-  imagen: { width: 300, height: 220, borderRadius: 8, marginRight: 8 },
-  contenido: { color: tema.colors.textSecondary, marginTop: 12 }
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+
+  title: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#fff',
+    marginBottom: 4
+  },
+  autor: { color: tema.colors.textSecondary, marginBottom: 12 },
+
+  image: {
+    width: '100%',
+    height: 220,
+    borderRadius: 10,
+    marginBottom: 16
+  },
+
+  content: { color: '#ccc', fontSize: 16, marginBottom: 20 },
+
+  actions: {
+    flexDirection: 'row',
+    marginBottom: 20
+  },
+  action: { flexDirection: 'row', alignItems: 'center', marginRight: 20 },
+  actionText: { color: '#fff', marginLeft: 8, fontSize: 16 },
+
+  section: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '700',
+    marginBottom: 12,
+    marginTop: 10
+  },
+
+  noComments: { color: tema.colors.textSecondary, marginBottom: 12 },
+
+  commentItem: {
+    backgroundColor: tema.colors.cardLight,
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 10
+  },
+  commentUser: {
+    color: '#fff',
+    fontWeight: '700',
+    marginBottom: 4
+  },
+  commentText: { color: tema.colors.textSecondary },
+
+  commentBox: {
+    flexDirection: 'row',
+    marginTop: 8,
+    alignItems: 'center'
+  },
+  input: {
+    flex: 1,
+    backgroundColor: '#1f1f1f',
+    color: '#fff',
+    padding: 12,
+    borderRadius: 10,
+    marginRight: 10
+  },
+  sendBtn: {
+    backgroundColor: tema.colors.accent,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center'
+  }
 });

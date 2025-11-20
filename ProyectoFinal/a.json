@@ -1,0 +1,53 @@
+{
+  "comunidades": {
+    "com_valorant": {
+      "id": "com_valorant",
+      "nombre": "VALORANT LATAM",
+      "descripcion": "Comunidad para jugadores de VALORANT. Comparte clips, estrategias, agentes favoritos y actualizaciones.",
+      "imagen": "https://i.imgur.com/C5qYcRR.jpeg",
+      "banner": "https://i.imgur.com/2o1woMv.jpeg",
+      "numeroMiembros": 0,
+      "miembros": {}
+    },
+
+    "com_lol": {
+      "id": "com_lol",
+      "nombre": "League of Legends ES",
+      "descripcion": "Chat global de League of Legends. Tier lists, metas, builds, clips y opiniones.",
+      "imagen": "https://i.imgur.com/dIuM4Zi.jpeg",
+      "banner": "https://i.imgur.com/ZW9xT48.jpeg",
+      "numeroMiembros": 0,
+      "miembros": {}
+    },
+
+    "com_minecraft": {
+      "id": "com_minecraft",
+      "nombre": "Minecraft Builders",
+      "descripcion": "Comparte construcciones, seeds, texturas y servidores. Todo sobre Minecraft.",
+      "imagen": "https://i.imgur.com/qlOZkaH.jpeg",
+      "banner": "https://i.imgur.com/U8vpc3T.jpeg",
+      "numeroMiembros": 0,
+      "miembros": {}
+    },
+
+    "com_fortnite": {
+      "id": "com_fortnite",
+      "nombre": "Fortnite Comunidad ES",
+      "descripcion": "Para jugadores de Fortnite. Clips, skins, eventos y partidas con amigos.",
+      "imagen": "https://i.imgur.com/egpJc4F.jpeg",
+      "banner": "https://i.imgur.com/Z6FPK36.jpeg",
+      "numeroMiembros": 0,
+      "miembros": {}
+    },
+
+    "com_gta": {
+      "id": "com_gta",
+      "nombre": "GTA Online LATAM",
+      "descripcion": "Comunidad para jugadores de GTA Online. Actividades, trucos, crews y noticias.",
+      "imagen": "https://i.imgur.com/VsCpHhK.jpeg",
+      "banner": "https://i.imgur.com/oW9M5T2.jpeg",
+      "numeroMiembros": 0,
+      "miembros": {}
+    }
+  }
+}
